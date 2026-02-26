@@ -1,0 +1,12 @@
+jax
+jaxlib
+flax
+optax
+orbax-checkpoint
+waymax
+tensorflow
+tensorflow-probability
+matplotlib
+tqdm
+absl-py
+numpy

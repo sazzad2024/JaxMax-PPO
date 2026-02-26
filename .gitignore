@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+
+# Checkpoints & Data
+checkpoints/
+checkpoints_real_data/
+checkpoints_transformer/
+data/
+*.tfrecord*
+
+# Logs and outputs
+*.log
+*.txt
+!requirements.txt
+*.csv
+!restored_metrics.csv
+
+# LaTeX Auxiliary files
+*.aux
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# Tectonic binary
+tectonic
+tectonic-*
+
+# Data Dumps
+full_scene_dump.txt
+eval_out.txt
+
+# IDE
+.vscode/
+.idea/
+
+# Temp
+tmp/
+*.tmp
