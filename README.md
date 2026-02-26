@@ -27,7 +27,8 @@ This repository contains **JaxMax-PPO**, a high-performance, JAX-native implemen
 To train the PPO agent:
 
 ```bash
-python train_jax.py
+```bash
+python src/train_jax_transformer.py
 ```
 
 **Key Features:**
@@ -40,7 +41,8 @@ python train_jax.py
 To evaluate the trained agent's collision and success rates:
 
 ```bash
-python evaluate_agent.py
+```bash
+python src/evaluate_transformer.py
 ```
 
 ## 🎬 Visualization
@@ -48,9 +50,10 @@ python evaluate_agent.py
 To generate a video of the agent's driving behavior:
 
 ```bash
-python visualize_agent_video.py
+```bash
+python scripts/visualize_transformer_video.py
 ```
-This script loads the latest checkpoint and renders a simulation into `agent_demo.gif` (or `.mp4`).
+This script loads the latest checkpoint and renders a simulation into `results/figures/transformer_demo.gif` (or `.mp4`).
 
 ## 🧠 Technical Details
 
