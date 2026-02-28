@@ -24,8 +24,8 @@
 
 \begin{document}
 
-\title{JaxMax-PPO: High-Throughput JAX-Native Reinforcement Learning for Continuous Autonomous Driving on Edge Hardware\\
-\thanks{This research project explores End-to-End deep reinforcement learning acceleration on minimal consumer hardware structures. Research supported by independent academic initiatives.}
+\title{JaxMax-PPO: High-Throughput JAX-Native Reinforcement Learning for Autonomous Driving on Edge Hardware\\
+\thanks{This research project explores end-to-end deep reinforcement learning acceleration on consumer hardware. Research supported by independent academic initiatives.}
 }
 
 \author{\IEEEauthorblockN{Anonymous Authors}
@@ -37,210 +37,177 @@ email@example.com}
 
 \maketitle
 \begin{abstract}
-The computational demands of End-to-End Reinforcement Learning (RL) for autonomous driving often require specialized, expensive hardware clusters (e.g., TPUs or A100 arrays). In this paper, we present JaxMax-PPO, an optimized, fully compiled implementation of Proximal Policy Optimization (PPO) built in JAX for the Waymax open-source urban driving simulator. By compiling the entire simulation and training loop into a single Accelerated Linear Algebra (XLA) graph, we remove traditional Python host bottlenecks. Our evaluations show an environment simulation throughput of 638,000 steps per second (SPS) and a training throughput exceeding 3,400 SPS on a consumer-grade NVIDIA GTX 1650 Mobile GPU. This yields a 9.6x speedup over standard vectorized Python loops. Furthermore, adding a Transformer-based Self-Attention model (Wayformer-Lite) introduces almost zero computational overhead when natively compiled in XLA. Over a 50-million step simulation, our agent successfully learns stable driving behaviors without requiring exploration entropy bonuses. We also discuss thermal management for sustained edge-hardware training and the benefits of using direct tensor data instead of Protobuf objects. Ultimately, JaxMax-PPO demonstrates that cutting-edge autonomous driving research algorithms can run efficiently on accessible, low-cost hardware.
+The high computational cost of End-to-End Reinforcement Learning (RL) for autonomous driving often requires expensive hardware clusters, like TPUs or large GPU arrays. In this paper, we introduce JaxMax-PPO, a fully compiled implementation of Proximal Policy Optimization (PPO) built entirely in JAX for the Waymax driving simulator. By combining the environment simulation and the training loop into a single Accelerated Linear Algebra (XLA) graph, we remove Python bottlenecks that cause slowdowns. Our evaluation shows that our system achieves a simulation speed of 638,000 steps per second (SPS) and a training speed over 3,400 SPS on a standard consumer-grade NVIDIA GTX 1650 Mobile GPU. This provides a 9.6x speedup over standard Python loops. Additionally, adding a Transformer-based attention model (Wayformer-Lite) introduces almost no extra computing time. Over a 50-million step simulation, our agent successfully learns stable driving behavior without needing extra exploration bonuses. Finally, we discuss how direct tensor data and thermal management techniques can make edge-device training more practical. JaxMax-PPO shows that advanced autonomous driving research can be performed efficiently on low-cost hardware.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Reinforcement Learning, Autonomous Driving, JAX Acceleration, Proximal Policy Optimization, Imitation Learning, Edge Computation, Wayformer, XLA Fusion.
+Reinforcement Learning, Autonomous Driving, JAX, Proximal Policy Optimization, Edge Computing, Wayformer.
 \end{IEEEkeywords}
 
 \section{Introduction}
-Current autonomous driving research is shifting from traditional modular pipelines to end-to-end continuous learning architectures \cite{chen2022learning}. High-fidelity simulation environments—specifically data-driven replications derived from real-world datasets such as the Waymo Open Motion Dataset (WOMD)—provide the necessary environment for evaluating these deep learning models in complex multi-agent urban spaces \cite{ettinger2021large}.
+Current research in autonomous driving is moving away from traditional rule-based programming. Instead, researchers are focusing on end-to-end machine learning models \cite{chen2022learning}. To test these complex models safely, researchers use data-driven simulation environments. Tools like the Waymo Open Motion Dataset (WOMD) provide realistic traffic maps and scenarios based on real-world driving data \cite{ettinger2021large}.
 
-However, this shift introduces high computational barriers. Modern RL research often requires distributed supercomputing clusters, making it difficult for independent researchers or students to participate. Standard training loops suffer from significant communication latency between the physics engine and the neural network. Frameworks like Waymax \cite{bradberry2023waymax} construct a hyper-accurate simulator natively encoded via JAX primitives. Yet, training high-frequency policy gradients inside these environments generally still mandates industrial computing platforms due to the "Python Bottleneck." This limitation is generated by extreme context-switching latency as data is sequentially transmitted across the simulation boundary into Python host memory to be processed by the optimizer.
+However, this approach requires a lot of computing power. Modern AI research in this field usually relies on large supercomputers. This makes it hard for independent researchers or students with limited budgets to participate. The main slowdown occurs because the simulation engine and the neural network constantly need to send data back and forth through Python, causing severe communication delays.
 
-To address this bottleneck, we introduce \textbf{JaxMax-PPO}. Our implementation compiles the entire RL loop—including the Waymax environment dynamics, reward calculations, Generalized Advantage Estimation (GAE), and the neural network backpropagation—into a single XLA kernel that runs entirely on the GPU.
+To solve this problem, we created \textbf{JaxMax-PPO}. Using the Waymax simulator natively coded in JAX \cite{bradberry2023waymax}, our method puts the entire RL training process—including physics, rewards, and network updates—on the GPU as a single compiled program. 
 
-\textbf{Core Structural Contributions:}
+\textbf{Core Contributions:}
 \begin{enumerate}
-    \item Delivering a fully vectorized, open-source PPO integration tailored fundamentally to shatter hardware thresholds on multi-agent WOMD configurations using consumer mobile-tier GPUs.
-    \item Outlining the transition from static Imitation Learning to reactive PPO dynamics, correcting the fatal "Covariate Shift" phenomena.
-    \item Benchmarking a 9.6x continuous speedup (simulating ~600k discrete SPS frames) devoid of asynchronous multithreading overhead via native JAX \texttt{jax.lax.scan}. 
-    \item Developing and validating "Thermal Safety Sprint" sub-routines necessary for sustained edge-hardware execution to prevent hardware crashes.
-    \item Dissecting the partnership between Adam's moment-adaptive mechanics and PPO's structural policy tuning through 50 Million real-world evaluation frames using strict Zero-Entropy coefficients.
+    \item We provide an open-source, fully compiled PPO agent built to run large-scale Waymo simulations on consumer-grade GPUs.
+    \item We explain the transition from Imitation Learning to Reinforcement Learning, which prevents the common problem of "Covariate Shift."
+    \item We demonstrate a 9.6x simulation speedup (reaching ~638k steps per second) using JAX compilation rather than standard Python loops.
+    \item We introduce a "Thermal Safety" sleep method to prevent low-end laptops from overheating during long continuous training runs.
+    \item We evaluate the agent's performance and learning stability over 50 million real-world interaction frames.
 \end{enumerate}
 
 \section{Related Work}
 
-\subsection{Data-Driven Physics vs. Synthetic Procedural Rendering}
-Historically, reinforcement learning validation mechanisms depended profoundly on synthetic discrete-state topological engines like CARLA \cite{dosovitskiy2017carla} or SUMO \cite{krajzewicz2012recent}. While exemplary for modeling fluid macroscopic lane density, procedural engines manifest enormous "Sim-to-Real" variances; localized pedestrian heuristics and unyielding geometric collision logic routinely fail to reproduce the dynamic, chaotic hesitation sequences of authentic urban intersection interactions. In sharp contrast, modern data-driven simulators derived from exhaustive dataset aggregation, notably NuScenes \cite{caesar2020nuscenes} and WOMD \cite{ettinger2021large}, recreate actual historical human decision boundaries. Waymax \cite{bradberry2023waymax} exemplifies the operational pinnacle here by rebuilding the WOMD interaction playback sequentially via JAX parallelization, enabling temporal gradients to flow immediately backward through structural physics logic. Compared directly against synthetic graphic renderings requiring rasterization APIs, data-driven geometric polygon checks provide pure tensor matrices universally comprehensible to gradient derivation maps.
+\subsection{Data-Driven Simulation vs. Procedural Rendering}
+In the past, simulations relied on synthetic rule-based engines like CARLA \cite{dosovitskiy2017carla} or SUMO \cite{krajzewicz2012recent}. These are good for visualizing traffic flow, but they do not accurately capture the complex and unpredictable interactions between human drivers. To fix this, newer simulators like NuScenes \cite{caesar2020nuscenes} and Waymax \cite{bradberry2023waymax} use real captured data to replay exact human decision-making. Waymax is special because it runs these replays efficiently using JAX, which allows neural networks to interact directly with the data matrices without slow graphics rendering.
 
 \subsection{Behavior Cloning vs. Reinforcement Learning}
-The standard introductory conduit to training vehicular architectures utilizing human trajectory logging is categorized as Imitation Learning, commonly executed via Behavior Cloning (BC) \cite{bansal2018chauffeurnet}. The underlying mechanics dictate that the network mathematically mimics human directional execution commands inside the dataset via strict supervised minimization protocols. Though exceptionally undemanding conceptually, BC architectures succumb irreparably to Covariate Shift (the algorithmic "Butterfly Effect") \cite{ross2011reduction}. If a spatial deviation margin compounds marginally, the autonomous agent accesses mapping states that the original human driver never documented. Bereft of recovery intelligence, the algorithm fails dynamically.
+The simplest way to teach a car to drive is Behavior Cloning (BC), which tells the car to perfectly mimic human steering from the dataset \cite{bansal2018chauffeurnet}. However, BC fails due to "Covariate Shift" \cite{ross2011reduction}. If a BC agent makes a small mistake and drifts slightly off the planned path, it enters a situation the human driver never recorded. Because it doesn't know how to recover, it fails. 
 
-Conversely, Reinforcement Learning forces the agent into environmental variance spaces, assigning localized numerical consequence vectors conditional strictly to geometric boundary obedience \cite{kiran2021deep}. By navigating the consequences of erroneous deviation, the policy intrinsically evaluates corrective recovery mechanics, thereby massively bolstering statistical robustness beyond pure mimicking pipelines. 
+Reinforcement Learning (RL) forces the car to make mistakes during training and gives it numerical penalties for crashing or going off-road \cite{kiran2021deep}. By failing repeatedly, the car learns how to correct its steering mistakes and recover safely.
 
-\subsection{Proximal Policy Optimization Parameterization}
-The implementation of Proximal Policy Optimization (PPO) \cite{schulman2017proximal} serves as the definitive architecture dictating state-of-the-art continuous robotic motion execution. Given the unquantifiable dimensionality of steering variables, network prediction outputs parameterize the discrete analytical Mean ($\mu$) and Standard Deviation ($\sigma$) of a dual-axis Multivariate Normal distribution. 
+\subsection{Proximal Policy Optimization}
+Proximal Policy Optimization (PPO) \cite{schulman2017proximal} is the leading algorithm for continuous control tasks like steering and acceleration. Sometimes, a training update can accidentally destroy an agent's good behavior. PPO prevents this by using a "clipping" formula. This clipping rule ensures that the car's driving policy only changes by a small amount during each update, keeping the learning process stable.
 
-PPO stabilizes continuous variance gradients by bounding the operational deviation ratios mathematically. A clipped surrogate constraint formula forbids the localized network from erasing fundamental control memories in response to sudden, chaotic temporal penalty feedback generated during collision states. Standard RL methodologies typically collapse neural networks under high-variance shocks, whereas PPO's rigid clipping mechanics assure proximal variance tracking between concurrent behavioral models.
-
-\subsection{Hardware-Accelerated RL Pipelines}
-Algorithmic acceleration commonly separates into discrete philosophies: isolated asynchronous threading execution (e.g., EnvPool \cite{weng2022envpool}) versus completely native multi-dimensional array-compilation. Frameworks incorporating isolated threading circumvent Python Global Interpreter Locks (GIL) sequentially via raw C++ scheduling. Alternatively, pure JAX integrations like Brax \cite{freeman2021brax} and PureJaxRL \cite{lu2022discovered} mathematically encode simulation states into tensor operands. JaxMax-PPO effectively incorporates PureJaxRL's localized computational doctrine to process massive data-driven driving analytics. 
+\subsection{Hardware-Accelerated RL}
+To speed up training, some pipelines use heavy C++ multi-threading to bypass Python (e.g., EnvPool \cite{weng2022envpool}). Other methods, like Brax \cite{freeman2021brax} and PureJaxRL \cite{lu2022discovered}, compile the simulation and the AI into abstract mathematics that run entirely on the GPU. JaxMax-PPO uses the PureJaxRL approach applied to autonomous driving data.
 
 \section{Methodology}
 
-\subsection{Dataset Configuration: Direct Tensor vs. Protobuf}
-The Waymo Open Motion Dataset is typically accessed via Google Protocol Buffers (\texttt{tf.train.SequenceExample}), which contains deeply nested object graphs representing complete macroscopic road networks, traffic light states, and pre-calculated agent intent boundaries (\textit{sdc\_paths}). While invaluable for macro navigational planning, parsing these Protobuf structures constitutes an undeniable host-side CPU bottleneck that shatters continuous hardware parallelization efforts.
+\subsection{Dataset Configuration: Tensors vs. Protobuf}
+The Waymo dataset is originally formatted using Protocol Buffers (\texttt{tf.train.SequenceExample}), which contain complex object paths and route planning metadata. However, taking the time to unpack these complex objects on the CPU slows the simulation down. 
 
-To establish maximal GPU throughput, JaxMax-PPO explicitly bypasses the \texttt{scenario/} format protocol, opting to exclusively inject the raw \texttt{tf\_example} Direct Tensor record representations directly into the XLA compiler memory hierarchy. By suppressing the extraction of macroscopic navigational metadata, we trade long-horizon route planning heuristics for staggering execution velocity, reducing the simulator's overhead by mathematically confining the spatial matrix strictly to interaction bounding-boxes surrounding the exact positional origin. 
+To maximize GPU speed, JaxMax-PPO skips the complex Protobuf parsing. We only load the raw numerical tensors (coordinates and speeds). This sacrifices long-term map planning features, but massively increases training velocity by only focusing on the immediate cars surrounding our self-driving vehicle.
 
-\subsection{Continuous Action Markov Formulation}
-We explicitly define urban robotic traversal as a continuous-control Markov Decision Process parameterized by $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$. 
+\subsection{State and Action Formulation}
+We treat driving as a continuous-control Markov Decision Process. 
 
-\textbf{State Architecture ($\mathcal{S}$)}: Spatial awareness constructs an ego-centric localized framing network from the isolated interaction tensor mappings. At discrete interaction step $t$, state parameterization defines an array $(N, 7)$ mapping $N=32$ synchronous traffic agents:
+\textbf{State:} The state is the information the car sees at any given moment. We look at 32 surrounding traffic agents. For each agent, we provide 7 numbers: its X/Y coordinates, X/Y speed, turning angle, whether it is the self-driving car, and whether the data is valid:
 \begin{equation}
-    s_t^i = [x, y, v_x, v_y, \psi, \mathbb{I}_{sdc}, \mathbb{I}_{valid}]
+    s_t^i = [x, y, v_x, v_y, \text{yaw}, \text{is\_sdc}, \text{is\_valid}]
 \end{equation}
-encompassing Cartesian coordinates, temporal velocity parameters, angular yaw ($\psi$), ego-agent classification limits ($\mathbb{I}_{sdc}$), and hardware-level positional padding validation logic ($\mathbb{I}_{valid}$). The validation boundary mask prevents zero-padded tensor dimensions from corrupting operational mathematical means.
 
-\textbf{Action Bipolar Distribution ($\mathcal{A}$)}: 
-Network inference defines operational parameters via strictly hyperbolic tangent clipped matrices $\mathcal{A} \in [-1, 1]^2$. Spatial transformations map specific axes into continuous acceleration magnitudes $a \in [-5.0, 5.0]$ m/s$^2$ and vehicular steering geometries $\delta \in [-\pi/6, \pi/6]$ radians.
+\textbf{Action:} The neural network outputs two values between -1 and 1. We scale these values to represent acceleration (from -5.0 to 5.0 m/s$^2$) and steering angle (from $-\pi/6$ to $\pi/6$ radians).
 
-\subsection{Reward Shaping and Implicit Goal Modeling}
-Given our architectural decision to operate via Direct Tensor serialization, the environment inherently lacks abstractions identifying optimal lane goals. The standard \textit{route\_progression} reward module natively fails when stripped of \textit{sdc\_paths} metadata. We hypothesize that autonomous emulation toward trajectory completion can be implicitly guided by rigorously bounding the structural lateral variation of the agent relative to historical data.
-
-Our customized reward topography enforces conservative navigational obedience dynamically:
+\subsection{Reward Design}
+Because we use raw tensors instead of complex map paths, giving the car a specific route goal is difficult. As a workaround, we penalize the car for crashing, going off the road, and drifting too far away from the human driver's original recorded path:
 \begin{equation}
-    r_t = - \left( w_1 o_{collide}(s_t) + w_2 o_{offroad}(s_t) + w_3 D_{log}(s_t, s_{human}) \right)
+    r_t = - \left( w_1 \text{collide} + w_2 \text{offroad} + w_3 \text{divergence} \right)
 \end{equation}
-where $D_{log}$ maps the logarithmic distributional divergence from the localized expert ghost trajectory. By instantiating a massive negative multiplier ($w_3 = 5.0$), the mathematical environment implicitly forces progression vectors. Stationary hesitations or arbitrary deviation behaviors aggregate instantaneous and unrelenting negative rewards, computationally mandating consistent forward momentum mirroring the original dataset interaction.
+By keeping a strict negative penalty for diverging from the human log ($w_3=5.0$), the car naturally learns to progress forward smoothly to avoid accumulating debt. 
 
-\subsection{Simulation Dynamics: Invertible Bicycle Model}
-To advance the state tensor $s_t$ to $s_{t+1}$ given the predicted action sequence $a_t$, the framework leverages the \textit{Invertible Bicycle Kinematic Model} native to Waymax \cite{bradberry2023waymax}. Differentiable equations simulate non-holonomic robotic limits representing physical vehicular traction constraints:
+\subsection{Physics: Invertible Bicycle Model}
+To simulate the car's movements based on its actions, we use the Waymax Invertible Bicycle Model \cite{bradberry2023waymax}. This model realistically calculates traction and turning limits mathematically:
 \begin{align}
     \dot{x} &= v_x \cos(\psi + \beta) \\
     \dot{y} &= v_y \sin(\psi + \beta) \\
     \dot{\psi} &= \frac{v \tan(\delta)\cos(\beta)}{L}
 \end{align}
-where $L$ establishes the longitudinal axle footprint, $\delta$ represents the calculated steering magnitude dictating yaw change, and $\beta$ accounts for side-slip angles inherently encountered during high-G-force maneuvering protocols. The implementation remains absolutely differentiable, allowing PPO optimization calculations pristine mathematical precision without breaking continuous graph boundaries.
+Because this math is programmable, JAX can seamlessly calculate the physics alongside the neural network.
 
-\subsection{Wayformer-Lite Transformer Translation}
-In evaluating throughput performance, we define the standard Concatenated Multi-Layer Perceptron (Flattened vector parameters mapping 64 node networks) against Set-Attention architectures. Drawing structural implementation theory from Wayformer \cite{nayakanti2023wayformer}, the topological array functions entirely independent from sequential order sorting. 
+\subsection{Wayformer-Lite Transformer}
+A standard Multi-Layer Perceptron (MLP) neural network treats all cars identically as a flat list. To improve logic, we use an attention-based design inspired by the Wayformer \cite{nayakanti2023wayformer}. 
 
-Deploying 2 layers of 4-head Multi-Head Self Attention (MHSA), traffic interactions occur dynamically:
-\begin{equation}
-    Attention(Q, K, V) = softmax\left(\frac{QK^T}{\sqrt{d_k}}\right)V
-\end{equation}
-Subsequently, the Self-Driving Car (SDC) isolates operational parameters by explicitly masking relational query nodes:
-\begin{equation}
-    h_{sdc} = \sum_{i=1}^{N} \left( Encoder(S_t)_i \cdot \mathbb{I}_{sdc}^{(i)} \right)
-\end{equation}
-Producing a condensed 64-dimensional sequence latent space, generating parallel branching endpoints establishing discrete Actor output distributions and singular static Critic return expectation indices.
+Using Multi-Head Self Attention (MHSA), the network mathematically compares the positional relationships between the 32 cars on the road. The system then isolates the data belonging only to the self-driving car. This feature vector is passed to the final Actor and Critic layers to decide what the car should do next.
 
-\subsection{The Actor-Critic Gradient Symbiosis}
-Implementing dual autonomous processing elements isolates the mechanical driving protocol (Actor) from the mathematical baseline evaluator (Critic). 
+\subsection{PPO and General Advantage Estimation (GAE)}
+Our system uses two separate outputs: an Actor (which drives) and a Critic (which evaluates). The Critic attempts to predict the total future reward the car will receive. We use Generalized Advantage Estimation (GAE) to determine if a specific steering action was better or worse than the Critic's prediction. The PPO algorithm then uses this advantage score to adjust the Actor's driving habits slowly and safely.
 
-\textbf{Credit Assignment Problem Correction:} Solely leveraging the Actor generates vast noise parameters given delayed cumulative collision feedback ("REINFORCE" mechanics). The Critic neural network strictly forecasts the mathematical summation of entirely localized future event scoring protocols—referred to as the Expected Return Value ($V_t$):
-\begin{equation}
-    V_t = r_t + \gamma r_{t+1} + \gamma^2 r_{t+2} + ... + \gamma^{T-t} r_T
-\end{equation}
-Calculating Generalized Advantage Estimation (GAE) identifies precisely if a localized instantaneous action was intrinsically superior to the statistical expectation:
-\begin{equation}
-    A_t = \delta_t + (\gamma \lambda) \delta_{t+1} + (\gamma \lambda)^2 \delta_{t+2} ...
-\end{equation}
-where $\delta_t = r_t + \gamma V(s_{t+1}) - V(s_t)$. The PPO architecture formulates strictly the analytical discrepancy variable (GAE), operating functionally as a diagnostic blueprint indicating which micro-second execution initiated failure. The Adam optimization mechanics then execute independent isolated matrix adjustments dynamically bounded to prevent catastrophic neural unlearning.
+\subsection{Hyperparameter Settings and Zero-Entropy}
+We outline our selected tuning values in Table \ref{tab:hyper}. Standard RL models often add "Entropy Bonuses" to force the agent to act randomly and explore different driving paths. In continuous driving, forcing random actions causes the steering wheel to aggressively jitter. We use an Entropy coefficient of exactly $0.00$. Given the complexity of the Waymo environments, the car organically explores enough variations during steering without needing forced randomness.
 
-\subsection{Hyperparameter Constraints \& Zero-Entropy Boundaries}
-To ascertain maximal learning stabilization, standard tuning parameters define the continuous optimization envelope (Table \ref{tab:hyper}).
 \begin{table}[H]
-\caption{JaxMax-PPO Architecture Constraints}
+\caption{JaxMax-PPO Training Parameters}
 \label{tab:hyper}
 \centering
 \begin{tabular}{@{}ll@{}}
 \toprule
-\textbf{Mathematical Parameter} & \textbf{Quantitative Value} \\ \midrule
-Learning Rate (Adam) & $1\times10^{-4}$ \\
-Parallel Simulation Shards ($N_{env}$) & 64 \\
-Unroll Rollout Frame Horizon & 91 Steps \\
-Discount Factor Tracking Limits ($\gamma$) & 0.99 \\
-GAE Temporal Smoothing ($\lambda$) & 0.95 \\
-PPO Clipping Deviation Parameter ($\epsilon$) & 0.20 \\
-Critic Objective Multiplier ($Vf_{coef}$) & 0.50 \\
-Max Exploding Gradient Constraint & 0.50 \\
-\textbf{Exploration Entropy ($Ent_{coef}$)} & \textbf{0.00} \\
+\textbf{Parameter} & \textbf{Value} \\ \midrule
+Learning Rate & $1\times10^{-4}$ \\
+Parallel Environments & 64 \\
+Simulation Horizon & 91 Steps \\
+Discount Factor ($\gamma$) & 0.99 \\
+GAE Smoothing ($\lambda$) & 0.95 \\
+PPO Clipping ($\epsilon$) & 0.20 \\
+Critic Weight & 0.50 \\
+Max Gradient Norm & 0.50 \\
+\textbf{Exploration Entropy} & \textbf{0.00} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Zero-Entropy Justification:} Maintaining $Ent_{coef} = 0.00$ enforces stable continuous distribution optimization. By parameterizing the initial log standard deviation ($log\_std$) at precisely $0.0$, initial randomness (Entropy $\approx 2.84$) emerges continuously along the standard distribution curve without introducing forced bonus calculations. Actively punishing random swerving vectors restricts structural pathing jitter observed in arbitrary positive heuristic entropy protocols. Organic trajectory validation expands efficiently throughout internal gradient calculation.
+\subsection{Thermal Safety for Laptops}
+Running a GPU at 100\% utilization for days continuously causes overheating and computer crashing on consumer laptops. To prevent this, our training loop runs in "chunks" of 50,000 steps. After each chunk, Python forces the system to securely pause for 0.5 seconds. This brief cooling period prevented random shutdowns and allowed us to train the model continuously for over 41 hours without external cooling solutions.
 
-\subsection{Edge-Hardware Thermal Regulation Heuristics}
-Operating minimal-footprint local hardware components—such as laptop-oriented Mobile class Nvidia GPUs—at uninterrupted continuous 99\% utilization indices inevitably instigates thermal degradation scaling. Without distribution layers managing synchronized multi-GPU environments, unrolled sequential algorithms invite severe motherboard kernel panics. JaxMax-PPO structurally incorporates a mandatory "Thermal Safety Sprint" sub-routine: chunk iterations generating 1,000,000 continuous updates distribute mathematically spanning twenty micro-arrays consisting of $5\times10^4$ batches. Following discrete validation updates, the host Python execution thread executes an asynchronous $0.5$ second sleep function. Permitting physical operational hardware brief micro-second heat dissipation protocols universally stabilized training runs completing upwards of 41 continuous hours without requiring external active coolant methodologies. 
-
-\section{System Throughput \& Benchmarking Results}
-
-Evaluating deployment limits confirms algorithmic operational margins, generating over 50 Million localized step sequences on sub-\$300 NVIDIA GTX 1650 Mobile framework utilizing 4GB isolated VRAM inside a Windows Subsystem for Linux (WSL2) local computing frame.
+\section{Simulation Speed Results}
+We tested the training code on a standard, low-budget NVIDIA GTX 1650 Mobile laptop GPU with 4GB VRAM running inside a Windows Subsystem for Linux (WSL2).
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\columnwidth]{../results/figures/throughput_bar.png}
-    \caption{Hardware Execution Comparison. Compiling operational pipelines to XLA effectively obliterates external processing boundaries causing massive bottleneck latency delays on consumer GPU frameworks.}
+    \caption{Hardware Execution Comparison. Running the entire loop inside JAX removes Python slowdowns, yielding massive performance gains.}
     \label{fig:throughput}
 \end{figure}
 
-The transition from segregated Python control unrolling algorithms directly into \texttt{jax.lax.scan} continuous fused loops registered a massive \textbf{9.6x multiplier execution acceleration} scaling to 638,630 Steps Per Second (SPS). Further compounding these algorithmic metrics, isolating processing variables underneath Transformer Self-Attention paradigms produced absolutely zero computational decay (641,100 SPS). These analytics conclusively identify that \texttt{jax.jit} compilation parameters condense sequence-based Set-Attention networks effortlessly within CUDA execution blocks, permanently dissolving sequential assumptions restricting generalized Transformer integrations within interactive reinforcement loops.
+When using traditional Python loops, the simulation ran at 66,360 Steps Per Second (SPS). By moving the training loop entirely into JAX (\texttt{jax.lax.scan}), the speed skyrocketed to 638,630 SPS. This is a \textbf{9.6x speedup}. 
 
-\section{PPO Operational Convergence Validation}
+Furthermore, replacing the simple neural network with our advanced Transformer attention model resulted in almost no drop in speed (641,100 SPS). This proves that JAX successfully compiled the complex attention operations down to highly efficient graphics hardware instructions.
 
-The ultimate mathematical benchmark determining objective validity within the JaxMax-PPO architecture depends strictly upon identifying localized network stability scaling beyond chaotic exploration parameters spanning a massive 50 Million real-world simulation continuous unroll.
+\section{Agent Training Convergence}
+To verify the system works, we tracked the agent's performance over 50 million consecutive simulation steps.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\columnwidth]{../results/figures/combined_metrics.png}
-    \caption{Multi-Metric Convergence Dashboard traversing 50 Million simulation steps mapping comprehensive Agent progression dynamics.}
+    \caption{Training metrics tracked over 50 million environmental steps showing consistent learning progress.}
     \label{fig:combined}
 \end{figure}
 
-\subsection{Cumulative Traversal Reward Generation}
-
-Figure \ref{fig:combined} documents a consistent, aggressive optimization climb explicitly confirming algorithmic awareness of simulated spatial boundaries. The initial mathematical variance generated strictly negative parameters heavily rooted in immobile deviation ($log\_divergence$ penalties calculated at -5.0). Following extensive interaction parameters evaluating gradient advantage estimation patterns, the Actor effectively adopted robust longitudinal projection momentum, elevating aggregate baseline score configurations sequentially toward an isolated localized peak exceeding -104 temporal constraints.
+\subsection{Reward Progression}
+As shown in Figure \ref{fig:combined}, the average reward starts severely negative because the untrained agent hesitates, receiving constant "-5.0" divergence penalties. Slowly, the agent learns to move forward and smoothly avoid crashes, progressing steadily until it finds a reliable trajectory strategy.
 
 \begin{figure}[H]
     \centering
     \includegraphics[width=\columnwidth]{../results/figures/reward_smoothed.png}
-    \caption{Operational Trajectory displaying Raw data variations filtered through a continuous 5-Chunk Smoothing Window indicating consistent upward learning vectors without algorithmic breakdown limits.}
+    \caption{The training reward smoothed out mathematically to highlight the upward learning trend.}
     \label{fig:reward_smooth}
 \end{figure}
+The smoothed graph in Figure \ref{fig:reward_smooth} confirms that the learning remains stable and continues climbing without collapsing. 
 
-Smoothed performance tracking indicated within Figure \ref{fig:reward_smooth} conclusively documents operational stabilization. Without external guidance route-matching mechanisms, the algorithm independently located temporal evasion logic corresponding cleanly to human ghost telemetry patterns embedded internally inside the generalized Waymo Open Motion sequential tracking constraints. 
-
-\subsection{Critic Neural Parameter Forecast Alignment}
-
+\subsection{Critic Accuracy}
 \begin{figure}[H]
     \centering
     \includegraphics[width=\columnwidth]{../results/figures/value_loss.png}
-    \caption{Mean Squared Error mapping localized Critic Network Predictions. Tracking limits demonstrate rapid logarithmic minimization confirming prediction awareness spanning >4 seconds into impending simulation metrics.}
+    \caption{The Critic Network's loss score, representing its ability to correctly predict future outcomes.}
     \label{fig:valueloss}
 \end{figure}
+Figure \ref{fig:valueloss} tracks the Critic's prediction errors. It starts high because the network does not understand the simulation limits. However, the curve rapidly minimizes, proving the Critic correctly learned to anticipate incoming crashes or successful maneuvers.
 
-Reviewing the independent structural Mean Squared Error (MSE) logged within Figure \ref{fig:valueloss}, the Critic subsystem achieved massive mathematical stabilization parameters mathematically isolated from control outputs. Dropping from aggregate error values scaling over 1,810,000 variance sequences down to stabilized 1,610,000 intervals verifies accurate predictive generalization models. By correctly anticipating aggregate collision likelihoods mapping multi-agent spatial paths over extensive operational horizons ($9.1$ continuous seconds equivalent), generalized variance estimation explicitly narrowed, enhancing execution capability inside the paired Actor framework mechanisms.
-
-\subsection{Dynamic Mathematical Exploration Limits}
-
+\subsection{Exploration Stability}
 \begin{figure}[H]
     \centering
     \includegraphics[width=0.9\columnwidth]{../results/figures/entropy_exploration.png}
-    \caption{Continuous Standard Deviation Entropy scaling locked consistently adjacent to organic distribution parameters strictly maintaining exploration variances.}
+    \caption{The entropy (randomness) of the driving actions remained steady during training.}
     \label{fig:entropy}
 \end{figure}
+Finally, Figure \ref{fig:entropy} supports our decision to use a Zero-Entropy bonus. The car's natural randomness metric remained tightly clustered around 2.84, which means the model explored different steering paths without breaking down or devolving into chaotic jittering behavior. 
 
-Figure \ref{fig:entropy} explicitly validates hyperparameter architectural designs. By imposing a hard $Ent_{coef} = 0.00$ limit restricting artificial variance injections, inherent mathematical deviations oscillated gracefully throughout the 50 Million simulation span constrained precisely adjacent to $\sim 2.84$ entropy bounds. Structural divergence parameters consistently localized, actively avoiding severe analytical distribution collapses characteristic within classical unconstrained algorithmic continuous control experiments uniformly observed throughout decoupled non-bounded learning setups.
+\section{Discussion}
+One major barrier in AI research is that cutting-edge methods usually require expensive cloud computing. However, by strictly eliminating Python's communication delays and fusing the physics and AI models into a single program, researchers can train high-end neural networks locally on affordable gaming laptops. Simulating 50 million driving interactions in a few hours fundamentally changes who can contribute to self-driving research.
 
-\section{Discussion: Demystifying Algorithmic Exclusivity}
-
-The computational divide separating institutional, corporate-backed artificial intelligence research laboratories from entry-level academics hinges profoundly upon simulation infrastructure distribution paradigms. Mainstream algorithms actively assume hyper-scalar, data-center level data throughput via unyielding multi-threading CPU demands. By eradicating asynchronous inter-process python communication overheads traversing Direct Tensor protocol configurations completely within compilation loops, JaxMax-PPO conclusively proves high-performance multi-agent interaction modeling operates dependably inside purely sequential arrays native to common Edge Robotic architectures. 
-
-Executing 3,400 multi-agent, discrete network derivative gradient updates every operational second permits researchers completing immense 50 Million behavioral interaction spans accurately underneath localized isolated hourly brackets. Establishing analytical certainty without engaging metered scalable cloud clusters grants generalized exploration mechanisms immense velocity scaling arrays required generating independent, cutting-edge machine learning exploration pipelines.
-
-\subsection{Real-Time Fine-Tuning on Edge Hardware}
-A critical requirement for the deployment of continuous learning architectures inside physical autonomous vehicles (which inherently possess constrained localized compute topologies) lies in the ability to natively fine-tune model parameters in real-time. Traditional neural engineering pipelines strictly partition the "training" phase (executed offline in massive multi-node datacenters) from the "inference" phase (statically deployed on the car). This rigid dichotomy fundamentally restricts the vehicle's capacity to iteratively adapt to localized, unmapped anomalies, such as extreme weather degradation or novel intersection topography. Because JaxMax-PPO compiles the entire backward-pass gradient optimization protocol alongside the PPO actor-critic network into a singular, executable XLA kernel, it successfully unlocks the capability for \textit{localized real-time fine-tuning}. By utilizing rapid, hardware-native tensor updates directly on the vehicle's embedded mobile GPU array, the autonomous agent can continuously optimize its hyper-local driving policy on the fly, entirely bypassing the necessity for latent communication uploads to decentralized cloud servers.
+\subsection{Real-Time Fine-Tuning on Autonomous Cars}
+Self-driving cars have computer hardware onboard, but it is typically weak. Therefore, companies train the AI offline in data centers and then upload a "frozen" model to the car. If the car experiences a confusing new environment (like sudden snow hiding lane lines), a frozen model cannot quickly adapt. 
+Because JaxMax-PPO is compiled directly to run natively on edge GPUs, an actual vehicle could use this exact technique to run rapid, real-time training directly on the car itself. This would allow an autonomous car to adjust its own driving policies on the fly without waiting for cloud updates.
 
 \section{Conclusion}
-This paper presented JaxMax-PPO, establishing a fully decoupled JAX-native implementation of Proximal Policy Optimization tailored for the continuous high-fidelity Waymo Open Motion Dataset. By completely eliminating Python-to-GPU data transfer overhead, our compiled implementation achieved over 638,000 steps per second on an entry-level NVIDIA GTX 1650 GPU, representing a 9.6x speedup over standard Python loops. Furthermore, integrating a complex Transformer-based attention model resulted in almost zero reduction in throughput. These results demonstrate that expensive supercomputing clusters are not strictly necessary for multi-agent deep reinforcement learning, helping to democratize autonomous driving research by proving its viability on standard edge hardware.
+We introduced JaxMax-PPO, a lightweight, highly efficient Reinforcement Learning pipeline for the Waymo urban driving dataset. By compiling the Python loops away, our system performed 638,000 traffic simulation steps per second on an inexpensive laptop GPU—nearly 10 times faster than standard code. The system successfully trained an advanced spatial Transformer network across 50 million driving events, achieving stable and successful results. This codebase proves that complex multi-agent self-driving research does not strictly require institutional supercomputers. 
 
-\section{Code Availability \& Reproducibility}
-To ensure methodological transparency and democratize autonomous driving research, the complete source code, hyperparameter boundary configuration files, visualization extraction scripts, and automated environmental metric deployment functions developed for JaxMax-PPO have been open-sourced. All continuous reinforcement learning benchmark assessments documented within this paper can be replicated exactly on standard consumer edge-hardware setups containing a minimal footprint of Windows Subsystem for Linux (WSL2), 4GB of VRAM limits, and the public release subset of the Waymo Open Motion Dataset. Theoretical configuration architectures alongside precise installation matrices are fully documented within the project's public GitHub repository mapping.
+\section{Code Availability}
+To help others reproduce our work, the source code, training configurations, and visualization scripts are completely open-source. Anyone with a low-tier local GPU and Windows Subsystem for Linux (WSL2) can clone our public GitHub repository and recreate these exact results.
 
 \begin{thebibliography}{00}
 
@@ -261,9 +228,6 @@ A. Dosovitskiy, G. Ros, F. Codevilla, A. Lopez, V. Koltun, ``CARLA: An Open Urba
 
 \bibitem{weng2022envpool}
 J. Weng, M. Lin, S. Huang, B. Liu, D. Makoviichuk, V. Makoviychuk, et al., ``EnvPool: A Highly Parallel Reinforcement Learning Environment Execution Engine,'' \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 2022.
-
-\bibitem{suarez2023pufferlib}
-J. Suarez, ``PufferLib: Making Reinforcement Learning framework-agnostic,'' \textit{arXiv preprint arXiv:2312.0XXXX}, 2023.
 
 \bibitem{freeman2021brax}
 C. D. Freeman, E. Frey, A. Raichuk, S. Girgin, I. Mordatch, O. Bachem, ``Brax - A Differentiable Physics Engine for Large Scale Rigid Body Simulation,'' \textit{Thirty-fifth Conference on Neural Information Processing Systems}, 2021.
